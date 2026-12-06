@@ -51,8 +51,10 @@ class EconomicRefresh implements ApplicationRunner {
 
   @Override
   public void run(ApplicationArguments args) throws Exception {
-    try (var input = new ClassPathResource("data/imf-weo.json").getInputStream()) {
-      store.apply(json.readValue(input, EconomicSnapshotStore.Snapshot.class));
+    try (var gz =
+        new java.util.zip.GZIPInputStream(
+            new ClassPathResource("data/imf-weo.json.gz").getInputStream())) {
+      store.apply(json.readValue(gz, EconomicSnapshotStore.Snapshot.class));
     }
   }
 

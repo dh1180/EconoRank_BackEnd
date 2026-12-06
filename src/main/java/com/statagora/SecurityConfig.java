@@ -39,7 +39,11 @@ class SecurityConfig {
                     .hasRole("ADMIN")
                     .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/**")
                     .permitAll()
-                    .requestMatchers("/api/auth/register", "/api/auth/login", "/api/guest/**")
+                    .requestMatchers(
+                        "/api/auth/register",
+                        "/api/auth/login",
+                        "/api/guest/**",
+                        "/api/matchups/**")
                     .permitAll()
                     .anyRequest()
                     .authenticated())

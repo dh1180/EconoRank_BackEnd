@@ -30,7 +30,13 @@ class DataBootstrap implements ApplicationRunner {
     String[][] indicators = {
       {"gdp", "Nominal GDP (current US$)", "US$", IMF_WEO_URL},
       {"gdppc", "GDP per capita (current US$)", "US$", IMF_WEO_URL},
-      {"ppp", "GDP, PPP (current international $)", "international $", IMF_WEO_URL}
+      {"ppp", "GDP, PPP (current international $)", "international $", IMF_WEO_URL},
+      {"ppppc", "GDP per capita, PPP (current international $)", "international $", IMF_WEO_URL},
+      {"growth", "Real GDP growth (annual %)", "%", IMF_WEO_URL},
+      {"inflation", "Inflation, average consumer prices (%)", "%", IMF_WEO_URL},
+      {"debt", "General government gross debt (% of GDP)", "% of GDP", IMF_WEO_URL},
+      {"unemployment", "Unemployment rate (% of total labor force)", "%", IMF_WEO_URL},
+      {"pop", "Population (persons)", "persons", IMF_WEO_URL}
     };
     for (var i : indicators) {
       if (db.queryForObject("SELECT COUNT(*) FROM indicator WHERE code=?", Integer.class, i[0])

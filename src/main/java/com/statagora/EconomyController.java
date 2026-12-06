@@ -8,6 +8,10 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api")
 class EconomyController {
+  static final List<String> ALL_METRICS =
+      List.of("gdp", "gdppc", "ppp", "ppppc", "growth", "inflation", "debt", "unemployment", "pop");
+  static final Set<String> ALLOWED_METRICS = Set.copyOf(ALL_METRICS);
+
   private final JdbcTemplate db;
   private final GeoCountryService geo;
 
@@ -157,6 +161,41 @@ JOIN dataset_release d ON d.id=o.release_id
     return Map.of("countries", codes, "items", observations(codes, null, source));
   }
 
+  @GetMapping("/rankings/series")
+  Map<String, Object> rankingsSeries(
+      @RequestParam(defaultValue = "gdp") String indicator,
+      @RequestParam(defaultValue = "auto") String source) {
+    metric(indicator);
+    String provider = provider(indicator, source);
+    var countries =
+        db.queryForList(
+            "SELECT code, name, region FROM country WHERE code NOT IN ('KOS','WBG') ORDER BY code");
+    Map<Integer, List<Map<String, Object>>> byYear = new TreeMap<>();
+    db.query(
+        "SELECT o.reference_year, o.country_code, o.amount, o.observation_status"
+            + " FROM observation o WHERE o.indicator_code=? AND o.provider=?"
+            + " AND o.country_code NOT IN ('KOS','WBG')"
+            + " ORDER BY o.reference_year ASC, o.amount DESC, o.country_code ASC",
+        rs -> {
+          int yr = rs.getInt(1);
+          byYear
+              .computeIfAbsent(yr, k -> new ArrayList<>())
+              .add(
+                  Map.of(
+                      "code", rs.getString(2),
+                      "value", rs.getBigDecimal(3),
+                      "status", rs.getString(4)));
+        },
+        indicator,
+        provider);
+    return Map.of(
+        "indicator", indicator,
+        "source", "IMF WEO",
+        "provider", provider,
+        "countries", countries,
+        "years", byYear);
+  }
+
   @GetMapping("/data/status")
   Map<String, Object> status() {
     return Map.of(
@@ -176,7 +215,7 @@ JOIN dataset_release d ON d.id=o.release_id
   private List<Map<String, Object>> observations(List<String> codes, Integer year, String source) {
     String placeholders = String.join(",", Collections.nCopies(codes.size(), "?"));
     var result = new ArrayList<Map<String, Object>>();
-    for (String metric : List.of("gdp", "gdppc", "ppp")) {
+    for (String metric : ALL_METRICS) {
       var args = new ArrayList<Object>(codes);
       args.add(metric);
       args.add(provider(metric, source));
@@ -218,7 +257,7 @@ JOIN dataset_release d ON d.id=o.release_id
   }
 
   private void metric(String code) {
-    if (!Set.of("gdp", "gdppc", "ppp").contains(code)) throw ApiErrors.bad("Unknown indicator");
+    if (!ALLOWED_METRICS.contains(code)) throw ApiErrors.bad("Unknown indicator");
   }
 
   private void year(int year) {

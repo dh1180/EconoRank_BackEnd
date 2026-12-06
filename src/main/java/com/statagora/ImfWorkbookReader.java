@@ -73,21 +73,28 @@ class ImfWorkbookReader {
                   row.forEach((col, label) -> header.put(label, col));
                   return;
                 }
-                String metric =
-                    Map.of("NGDPD", "gdp", "NGDPDPC", "gdppc", "PPPGDP", "ppp")
+                record Spec(String code, String scale, BigDecimal mult, boolean allowNeg) {}
+                Spec spec =
+                    Map.of(
+                            "NGDPD", new Spec("gdp", "Billions", BigDecimal.valueOf(1_000_000_000L), false),
+                            "NGDPDPC", new Spec("gdppc", "Units", BigDecimal.ONE, false),
+                            "PPPGDP", new Spec("ppp", "Billions", BigDecimal.valueOf(1_000_000_000L), false),
+                            "PPPPC", new Spec("ppppc", "Units", BigDecimal.ONE, false),
+                            "NGDP_RPCH", new Spec("growth", "Units", BigDecimal.ONE, true),
+                            "PCPIPCH", new Spec("inflation", "Units", BigDecimal.ONE, true),
+                            "GGXWDG_NGDP", new Spec("debt", "Units", BigDecimal.ONE, false),
+                            "LUR", new Spec("unemployment", "Units", BigDecimal.ONE, false),
+                            "LP", new Spec("pop", "Millions", BigDecimal.valueOf(1_000_000L), false))
                         .get(cell(row, header, "INDICATOR.ID"));
-                if (metric == null) return;
-                String expectedScale = metric.equals("gdppc") ? "Units" : "Billions";
-                if (!cell(row, header, "SCALE").equals(expectedScale))
-                  throw new IllegalArgumentException("Unexpected IMF scale");
+                if (spec == null) return;
+                String metric = spec.code();
+                if (!cell(row, header, "SCALE").equals(spec.scale()))
+                  throw new IllegalArgumentException("Unexpected IMF scale for " + metric);
                 if (!Set.of("US dollar", "Purchasing power parity; international dollar")
                         .contains(cell(row, header, "UNIT"))
                     && (metric.equals("gdp") || metric.equals("gdppc")))
                   throw new IllegalArgumentException("Unexpected IMF unit");
-                BigDecimal multiplier =
-                    expectedScale.equals("Units")
-                        ? BigDecimal.ONE
-                        : BigDecimal.valueOf(1000000000L);
+                BigDecimal multiplier = spec.mult();
                 var actualMatch =
                     java.util.regex.Pattern.compile("(?:19|20)\\d{2}")
                         .matcher(cell(row, header, "LATEST_ACTUAL_ANNUAL_DATA"));
@@ -104,7 +111,7 @@ class ImfWorkbookReader {
                     } catch (NumberFormatException e) {
                       continue;
                     }
-                    if (amount.signum() < 0) continue;
+                    if (!spec.allowNeg() && amount.signum() < 0) continue;
                     int year = Integer.parseInt(entry.getKey());
                     values.add(
                         new EconomicSnapshotStore.Value(

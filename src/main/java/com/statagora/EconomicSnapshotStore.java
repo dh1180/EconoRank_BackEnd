@@ -66,14 +66,18 @@ class EconomicSnapshotStore {
         || snapshot.observations().size() < 100
         || !snapshot.checksum().matches("[a-f0-9]{64}"))
       throw new IllegalArgumentException("Incomplete economic release");
+    Set<String> allowedIndicators =
+        Set.of(
+            "gdp", "gdppc", "ppp", "ppppc", "growth", "inflation", "debt", "unemployment", "pop");
+    Set<String> signedIndicators = Set.of("growth", "inflation");
     Set<String> keys = new HashSet<>();
     for (var v : snapshot.observations()) {
       if (!v.country().matches("[A-Z]{3}")
-          || !Set.of("gdp", "gdppc", "ppp").contains(v.indicator())
+          || !allowedIndicators.contains(v.indicator())
           || v.year() < 1960
           || v.year() > 2100
           || v.value() == null
-          || v.value().signum() < 0
+          || (v.value().signum() < 0 && !signedIndicators.contains(v.indicator()))
           || !Set.of("ACTUAL", "ESTIMATE_OR_FORECAST").contains(v.status())
           || !keys.add(v.country() + v.indicator() + v.year()))
         throw new IllegalArgumentException("Invalid or duplicated observation");
@@ -88,7 +92,7 @@ class EconomicSnapshotStore {
       if (coverage < 100)
         throw new IllegalArgumentException("Insufficient country coverage for " + metric);
     }
-    String id = snapshot.provider() + "-" + snapshot.checksum().substring(0, 32) + "-v4";
+    String id = snapshot.provider() + "-" + snapshot.checksum().substring(0, 32) + "-v5";
     if (db.queryForObject("SELECT COUNT(*) FROM dataset_release WHERE id=?", Integer.class, id) > 0)
       return false;
     // A failed download/validation never reaches this transaction; all source rows publish

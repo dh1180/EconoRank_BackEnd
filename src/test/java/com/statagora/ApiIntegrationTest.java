@@ -45,7 +45,7 @@ class ApiIntegrationTest {
         .andExpect(jsonPath("$.items[0].value").isNumber());
     api.perform(get("/api/compare?countries=USA,KOR&year=2026"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items.length()").value(6));
+        .andExpect(jsonPath("$.items.length()").value(18));
     api.perform(get("/api/rankings?source=worldbank")).andExpect(status().isBadRequest());
     api.perform(get("/api/rankings?source=invalid")).andExpect(status().isBadRequest());
     api.perform(get("/api/rankings?indicator=exports")).andExpect(status().isBadRequest());
@@ -55,9 +55,9 @@ class ApiIntegrationTest {
   @org.springframework.transaction.annotation.Transactional
   void invalidRefreshCannotReplaceLastGoodDataAndRevisionsAreAtomic() throws Exception {
     int before = db.queryForObject("SELECT COUNT(*) FROM observation", Integer.class);
-    var input = new org.springframework.core.io.ClassPathResource("data/imf-weo.json");
+    var input = new org.springframework.core.io.ClassPathResource("data/imf-weo.json.gz");
     EconomicSnapshotStore.Snapshot original;
-    try (var stream = input.getInputStream()) {
+    try (var stream = new java.util.zip.GZIPInputStream(input.getInputStream())) {
       original = json.readValue(stream, EconomicSnapshotStore.Snapshot.class);
     }
     var invalid =
@@ -179,7 +179,7 @@ class ApiIntegrationTest {
     api.perform(get("/api/compare?countries=USA,USA")).andExpect(status().isBadRequest());
     api.perform(get("/api/compare?countries=USA,KOR&year=2024"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items.length()").value(6));
+        .andExpect(jsonPath("$.items.length()").value(18));
   }
 
   @Test
@@ -477,5 +477,58 @@ class ApiIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("VISIBLE"));
     api.perform(get("/api/posts/" + postId)).andExpect(status().isOk());
+  }
+
+  @Test
+  void expandedImfIndicatorsSeriesAndMatchupPollWork() throws Exception {
+    for (String ind :
+        java.util.List.of(
+            "gdp",
+            "gdppc",
+            "ppp",
+            "ppppc",
+            "growth",
+            "inflation",
+            "debt",
+            "unemployment",
+            "pop")) {
+      api.perform(get("/api/rankings?indicator=" + ind + "&size=5"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.indicator").value(ind))
+          .andExpect(jsonPath("$.items").isArray());
+    }
+    api.perform(get("/api/rankings/series?indicator=gdp"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.years['1980']").isArray())
+        .andExpect(jsonPath("$.years['2026']").isArray());
+
+    api.perform(
+            post("/api/matchups/vs:kor-vs-jpn/vote")
+                .with(csrf())
+                .contentType("application/json")
+                .content("{\"choice\":\"KOR\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalVotes").value(1))
+        .andExpect(jsonPath("$.myChoice").value("KOR"));
+
+    // Switching vote updates rather than double-counting
+    api.perform(
+            post("/api/matchups/vs:kor-vs-jpn/vote")
+                .with(csrf())
+                .contentType("application/json")
+                .content("{\"choice\":\"JPN\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalVotes").value(1))
+        .andExpect(jsonPath("$.myChoice").value("JPN"));
+
+    api.perform(
+            post("/api/matchups/vs:kor-vs-jpn/comments")
+                .with(csrf())
+                .header("CF-IPCountry", "KR")
+                .contentType("application/json")
+                .content("{\"body\":\"1인당 GDP 역전 인상적이네요\",\"language\":\"ko\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.comments[0].countryCode").value("KOR"))
+        .andExpect(jsonPath("$.comments[0].body").value("1인당 GDP 역전 인상적이네요"));
   }
 }

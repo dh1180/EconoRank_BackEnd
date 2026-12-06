@@ -22,7 +22,7 @@ class TranslationService {
   private static final Logger log = LoggerFactory.getLogger(TranslationService.class);
   private static final Pattern STAT_TOKEN =
       Pattern.compile(
-          "(\\[\\[stat:(?:country:[A-Z]{3}:(?:gdp|gdppc|ppp):\\d{4}|company:[A-Za-z0-9.\\-^]{1,20})\\]\\])");
+          "(\\[\\[stat:(?:country:[A-Z]{3}:(?:gdp|gdppc|ppp|ppppc|growth|inflation|debt|unemployment|pop):\\d{4}|company:[A-Za-z0-9.\\-^]{1,20})\\]\\])");
 
   record Result(
       String title, String body, String targetLang, boolean cached, String provider) {}
