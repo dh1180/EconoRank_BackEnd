@@ -21,7 +21,8 @@ class CompanyController {
   Map<String, Object> companies(
       @RequestParam(defaultValue = "250") int limit,
       @RequestParam(required = false) String exchange,
-      @RequestParam(required = false) String region) {
+      @RequestParam(required = false) String region,
+      @RequestParam(required = false) String q) {
     if (limit < 1 || limit > 1000) throw ApiErrors.bad("limit 1–1000");
     var snapshot = service.current();
     if (snapshot == null || snapshot.items().isEmpty()) {
@@ -79,11 +80,24 @@ class CompanyController {
     boolean hasExchange =
         exchange != null && !exchange.isBlank() && !exchange.equalsIgnoreCase("ALL");
     boolean hasRegion = region != null && !region.isBlank() && !region.equalsIgnoreCase("ALL");
+    String query = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+    String queryAlt = query.replace('.', '-');
 
     var filtered =
         snapshot.items().stream()
             .filter(c -> !hasExchange || c.exchange().equalsIgnoreCase(exchange.trim()))
             .filter(c -> !hasRegion || c.region().equalsIgnoreCase(region.trim()))
+            .filter(
+                c -> {
+                  if (query.isEmpty()) return true;
+                  String sym = c.symbol().toLowerCase(Locale.ROOT);
+                  String symAlt = sym.replace('.', '-');
+                  String name = c.name().toLowerCase(Locale.ROOT);
+                  return sym.equals(query)
+                      || symAlt.equals(queryAlt)
+                      || sym.contains(query)
+                      || name.contains(query);
+                })
             .toList();
 
     var items = filtered.subList(0, Math.min(limit, filtered.size()));
